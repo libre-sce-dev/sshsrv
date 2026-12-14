@@ -30,6 +30,9 @@ along with this program; see the file COPYING. If not, see
 #include "shell.h"
 
 
+#define LOCAL_SHELL "/user/local/bin/sh"
+
+
 INCASSET(busybox, BUSYBOX_BIN);
 
 
@@ -165,16 +168,28 @@ shell_init(const char *path) {
 }
 
 
+static int
+shell_local(void) {
+  return !access(LOCAL_SHELL, X_OK);
+}
+
+
 const char*
 shell_env(void) {
+  if(shell_local()) {
+    return "SHELL=" LOCAL_SHELL;
+  }
   return shell_envstr[0] ? shell_envstr : 0;
 }
 
 
 int
 shell_exec(const char *cmd, char **envp) {
-  struct sigaction sa = {.sa_handler = SIG_DFL};
+  char *largv[] = {"sh", "-l", "-c", (char*)cmd, 0};
   char *argv[] = {"sh", "-c", (char*)cmd, 0};
+  struct sigaction sa = {
+    .sa_handler = SIG_DFL
+  };
 
   if(!cmd) {
     argv[1] = 0;
@@ -190,6 +205,13 @@ shell_exec(const char *cmd, char **envp) {
 
   if(!cmd && isatty(STDIN_FILENO) && shell_banner_len > 0) {
     write(STDOUT_FILENO, shell_banner, shell_banner_len);
+  }
+
+  if(shell_local()) {
+    if(!cmd) {
+      largv[2] = 0;
+    }
+    execve(LOCAL_SHELL, largv, envp);
   }
 
   if(shell_fd >= 0) {
