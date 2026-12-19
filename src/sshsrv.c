@@ -80,7 +80,6 @@ typedef struct channel_ctx {
  * State of an SSH session, which may have several channels.
  **/
 typedef struct session_ctx {
-  ssh_session ses;
   ssh_event evt;
   channel_ctx_t *channels;
 } session_ctx_t;
@@ -645,11 +644,8 @@ sshsrv_drain(socket_t fd, ssh_channel ch, int is_stderr) {
   char buf[BUF_SIZE];
   size_t total = 0;
   ssize_t n;
-  int flags;
 
-  if((flags=fcntl(fd, F_GETFL)) == -1 ||
-     fcntl(fd, F_SETFL, flags | O_NONBLOCK) == -1) {
-    LOG_PERROR("fcntl");
+  if(sshsrv_set_nonblock(fd)) {
     return;
   }
 
@@ -864,7 +860,6 @@ sshsrv_serve_session(ssh_event evt, ssh_session ses) {
   channel_ctx_t **pp;
   channel_ctx_t *cctx;
 
-  sctx.ses = ses;
   sctx.evt = evt;
 
   ssh_callbacks_init(&srv_cb);
