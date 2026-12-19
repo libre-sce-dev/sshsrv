@@ -43,8 +43,8 @@ index bbd730770..43bb812b1 100644
  
  	if (signo == SIGCHLD)
  		new_act = S_CATCH;
-+#if defined(__ORBIS__)
-+	/* On the PS4, delivering a signal to a handler in a process that was
++#if defined(__SCE__)
++	/* On the PS4, and maybe the PS5, delivering a signal to a handler in a process that was
 +	 * forked but has not called execve() may crash it in the kernel.
 +	 * So subshells only catch SIGCHLD if they have a trap for it, and
 +	 * waitproc() then waits without sigsuspend().
@@ -59,7 +59,7 @@ index bbd730770..43bb812b1 100644
  		flags |= WUNTRACED;
  #endif
  
-+#if defined(__ORBIS__)
++#if defined(__SCE__)
 +	if (block == DOWAIT_BLOCK_OR_SIG && sigmode[SIGCHLD - 1] != S_CATCH) {
 +		/* No SIGCHLD handler (see setsignal()): block in waitpid().
 +		 * A caught signal interrupts it and sets pending_sig. */
@@ -81,7 +81,7 @@ index bbd730770..43bb812b1 100644
  	if (jp && jp->state != JOBRUNNING)
  		block = DOWAIT_NONBLOCK;
  
-+#if defined(__ORBIS__)
++#if defined(__SCE__)
 +	/* without a SIGCHLD handler (see setsignal()), always look */
 +	if (sigmode[SIGCHLD - 1] != S_CATCH)
 +		gotchld = 1;
@@ -93,7 +93,7 @@ index bbd730770..43bb812b1 100644
  		/* Fall through into clearing traps */
  	}
  	clear_traps();
-+#if defined(__ORBIS__)
++#if defined(__SCE__)
 +	setsignal(SIGCHLD); /* not caught in subshells, see setsignal() */
 +#endif
  #if JOBS
