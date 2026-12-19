@@ -23,6 +23,13 @@ else
     $(error PS4_HOMEBREW_SDK is undefined)
 endif
 
+# for sshsrv-ps4.elf, all else is made with the homebrew SDK
+ifndef PS4_PAYLOAD_SDK
+    $(error PS4_PAYLOAD_SDK is undefined)
+endif
+PAYLOAD_CC         := $(PS4_PAYLOAD_SDK)/bin/orbis-clang
+PAYLOAD_PKG_CONFIG := $(PS4_PAYLOAD_SDK)/bin/orbis-pkg-config
+
 VERSION_TAG := $(shell git describe --abbrev=10 --dirty --always --tags)
 
 # busybox is written here at startup, and re-executes itself from here.
@@ -33,18 +40,25 @@ BUSYBOX_DIR  := build/ps4
 
 SRCS := src/main.c src/sshsrv.c src/shell.c src/sys_sce.c
 
-CFLAGS := -Wall $(shell $(PKG_CONFIG) --cflags libssh) \
+CFLAGS := -Wall \
           -DBUSYBOX_PATH='"$(BUSYBOX_PATH)"' \
           -DBUSYBOX_BIN='"$(BUSYBOX_DIR)/busybox.self"' \
           -DWITH_SERVER -DVERSION_TAG=\"$(VERSION_TAG)\"
-LDLIBS := $(shell $(PKG_CONFIG) --libs libssh) -lcrypto -lz
+LDLIBS := -lcrypto -lz
 
-all: sshsrv.self
+all: sshsrv-ps4.elf sshsrv-ps4.self
 
-sshsrv.elf: $(SRCS) $(BUSYBOX_DIR)/busybox.self
-	$(CC) $(CFLAGS) -o $@ $(SRCS) $(LDLIBS)
+# the payload, for ELF loaders
+sshsrv-ps4.elf: $(SRCS) $(BUSYBOX_DIR)/busybox.self
+	$(PAYLOAD_CC) $(CFLAGS) $(shell $(PAYLOAD_PKG_CONFIG) --cflags libssh) -o $@ $(SRCS) \
+		$(shell $(PAYLOAD_PKG_CONFIG) --libs libssh) $(LDLIBS)
 
-sshsrv.self: sshsrv.elf
+# the homebrew program
+build/ps4/sshsrv.elf: $(SRCS) $(BUSYBOX_DIR)/busybox.self
+	$(CC) $(CFLAGS) $(shell $(PKG_CONFIG) --cflags libssh) -o $@ $(SRCS) \
+		$(shell $(PKG_CONFIG) --libs libssh) $(LDLIBS)
+
+sshsrv-ps4.self: build/ps4/sshsrv.elf
 	$(ELF2SELF) $^ $@
 
 # remade when this file changes too, e.g. BUSYBOX_PATH above
@@ -66,9 +80,9 @@ $(BUSYBOX_DIR)/busybox.self: $(BUSYBOX_DIR)/busybox
 	$(ELF2SELF) --paid 0x3800000000000007 $^ $@
 
 clean:
-	rm -rf sshsrv.elf sshsrv.self $(BUSYBOX_DIR)
+	rm -rf sshsrv-ps4.elf sshsrv-ps4.self $(BUSYBOX_DIR)
 
-test: sshsrv.self
+test: sshsrv-ps4.self
 	$(DEPLOY) -h $(PS4_HOST) -p $(PS4_PORT) $^
 
 .PHONY: all clean test FORCE

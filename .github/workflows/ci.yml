@@ -1,4 +1,4 @@
-name: ps4
+name: ci
 
 on:
   push:
@@ -8,6 +8,11 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        console: [ps4, ps5]
+
     steps:
 
     - name: Checkout
@@ -20,19 +25,28 @@ jobs:
         sudo apt update
         sudo apt install llvm-21 clang-21 lld-21 pkg-config
 
-    - name: Install toolchain
+    - name: Install toolchains
       run: |
-          wget https://github.com/ps4-homebrew-dev/pacbrew/releases/latest/download/ps4-homebrew-dev.tar.gz
-          sudo tar xf ps4-homebrew-dev.tar.gz -C /
+          for sdk in ${{ matrix.console }}-homebrew ${{ matrix.console }}-payload; do
+            wget https://github.com/libre-sce-dev/pacbrew/releases/latest/download/$sdk-dev.tar.gz
+            sudo tar xf $sdk-dev.tar.gz -C /
+          done
 
     - name: Build
-      run: PS4_HOMEBREW_SDK=/opt/ps4-homebrew-sdk make
+      run: make -f Makefile.${{ matrix.console }}
+      env:
+        PS4_HOMEBREW_SDK: /opt/ps4-homebrew-sdk
+        PS4_PAYLOAD_SDK: /opt/ps4-payload-sdk
+        PS5_HOMEBREW_SDK: /opt/ps5-homebrew-sdk
+        PS5_PAYLOAD_SDK: /opt/ps5-payload-sdk
 
     - name: Upload artifacts
       uses: actions/upload-artifact@v4
       with:
-        name: sshsrv
-        path: ./sshsrv.self
+        name: sshsrv-${{ matrix.console }}
+        path: |
+          sshsrv-${{ matrix.console }}.elf
+          sshsrv-${{ matrix.console }}.self
         if-no-files-found: error
 
   release:
@@ -46,12 +60,13 @@ jobs:
       - name: Download artifacts
         uses: actions/download-artifact@v4
         with:
-          name: sshsrv
-          path: .
+          merge-multiple: true
 
       - name: Create GitHub Release (pre-release)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
           prerelease: true
-          files: sshsrv.self
+          files: |
+            sshsrv-ps*.elf
+            sshsrv-ps*.self
