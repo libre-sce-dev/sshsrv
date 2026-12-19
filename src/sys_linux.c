@@ -15,8 +15,6 @@ along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.  */
 
 #include <pty.h>
-#include <spawn.h>
-#include <unistd.h>
 #include <utmp.h>
 
 #include "shell.h"
@@ -36,8 +34,7 @@ sys_openpty(int *master, int *slave, char *name,
 }
 
 
-
 int
-sys_init(int argc, char* argv[]) {
+sys_init(void) {
   return shell_init(BUSYBOX_PATH);
 }

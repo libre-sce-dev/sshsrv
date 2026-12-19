@@ -14,9 +14,10 @@ You should have received a copy of the GNU General Public License
 along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.  */
 
-#include <errno.h>
 #include <signal.h>
 #include <stdarg.h>
+#include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -29,6 +30,14 @@ along with this program; see the file COPYING. If not, see
 #include "log.h"
 #include "shell.h"
 #include "sys.h"
+
+
+/* Fields of Sony's struct kinfo_proc, which differs from that of FreeBSD */
+#define KI_STRUCTSIZE(p) (*(int*)(p))
+#define KI_PID(p)        (*(pid_t*)((p) + 72))
+#define KI_TDNAME(p)     ((char*)(p) + 447)
+
+#define THREAD_NAME "sshsrv.elf"
 
 
 typedef struct notify_request {
@@ -46,7 +55,6 @@ sys_login_tty(int fd) {
 }
 
 
-
 int
 sys_openpty(int *master, int *slave, char *name,
 	    const struct termios *term, const struct winsize *win) {
@@ -56,7 +64,7 @@ sys_openpty(int *master, int *slave, char *name,
 
 
 /**
- *
+ * Show a message on the screen.
  **/
 static void
 notify(const char *fmt, ...) {
@@ -74,11 +82,11 @@ notify(const char *fmt, ...) {
 
 
 /**
- * Get the pid of a process with the given name.
+ * Get the pid of another process with the given thread name, or -1.
  **/
 static pid_t
 find_pid(const char* name) {
-  int mib[4] = {1, 14, 8, 0};
+  int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PROC, 0};
   pid_t mypid = getpid();
   pid_t pid = -1;
   size_t buf_size;
@@ -100,14 +108,9 @@ find_pid(const char* name) {
     return -1;
   }
 
-  for(uint8_t *ptr=buf; ptr<(buf+buf_size);) {
-    int ki_structsize = *(int*)ptr;
-    pid_t ki_pid = *(pid_t*)&ptr[72];
-    char *ki_tdname = (char*)&ptr[447];
-
-    ptr += ki_structsize;
-    if(!strcmp(name, ki_tdname) && mypid != ki_pid) {
-      pid = ki_pid;
+  for(uint8_t *p=buf; p<buf+buf_size; p+=KI_STRUCTSIZE(p)) {
+    if(!strcmp(name, KI_TDNAME(p)) && mypid != KI_PID(p)) {
+      pid = KI_PID(p);
     }
   }
 
@@ -118,12 +121,12 @@ find_pid(const char* name) {
 
 
 int
-sys_init(int argc, char* argv[]) {
+sys_init(void) {
   pid_t pid;
 
-  syscall(SYS_thr_set_name, -1, "sshsrv.elf");
+  syscall(SYS_thr_set_name, -1, THREAD_NAME);
 
-  for(int i=0; (pid=find_pid("sshsrv.elf")) > 0; i++) {
+  for(int i=0; (pid=find_pid(THREAD_NAME)) > 0; i++) {
     if(i >= 10) {
       notify("Unable to kill the running sshsrv (pid %d)", pid);
       return -1;
@@ -138,8 +141,7 @@ sys_init(int argc, char* argv[]) {
     notify("Unable to install %s", BUSYBOX_PATH);
   }
 
-  notify("Serving SSH on port %s", "22");
+  notify("Serving SSH on port 22");
 
   return 0;
 }
-
