@@ -154,8 +154,7 @@ shell_init(const char *path) {
     return -1;
   }
 
-  /* executing a file that is open for writing fails with ETXTBSY,
-     so keep a read-only descriptor of the temporary file instead */
+  /* a file that is open for writing cannot be executed, so open it again */
   if(temp) {
     if((shell_fd=open(shell_path, O_RDONLY)) < 0) {
       LOG_PERROR("open");

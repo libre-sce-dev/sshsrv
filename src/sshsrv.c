@@ -42,7 +42,7 @@ along with this program; see the file COPYING. If not, see
 
 
 /**
- * Keep track of the state of spawned processes.
+ * State of a channel, and of the child process that serves it.
  **/
 typedef struct channel_ctx {
   struct channel_ctx *next;
@@ -98,7 +98,6 @@ sshsrv_close(int *fd) {
 }
 
 
-
 /**
  * Set O_NONBLOCK on the given fd.
  **/
@@ -117,7 +116,7 @@ sshsrv_set_nonblock(int fd) {
 
 
 /**
- * Called when the child's stdin becomes writable. NOP.
+ * The child's stdin became writable. The session loop does the work.
  **/
 static int
 sshsrv_on_child_stdin(socket_t fd, int revents, void *ctx) {
@@ -174,9 +173,7 @@ sshsrv_close_fds(channel_ctx_t *cctx) {
 
 
 /**
- * Write the data that libssh holds for the child's stdin, as much as the
- * child accepts right now. Called from the session loop, not from a libssh
- * callback, since reading from the channel also handles incoming packets.
+ * Write what libssh holds to the child's stdin. Not for use in callbacks, as reading handles packets.
  **/
 static void
 sshsrv_flush_stdin(ssh_channel ch, channel_ctx_t *cctx) {
@@ -212,11 +209,7 @@ sshsrv_flush_stdin(ssh_channel ch, channel_ctx_t *cctx) {
 
 
 /**
- * Build the environment for a child: the one of the server, with TERM from
- * the pty request, and SHELL the shell of the server when it has a path
- * (e.g. for popen() and system(), since the PS4 has no /bin/sh). This is
- * done before fork(), since the child of a threaded process must not
- * allocate memory. Free the result with free().
+ * The environment for a child, to be freed: ours, with the client's TERM, and SHELL for popen() and system().
  **/
 static char**
 sshsrv_env(channel_ctx_t *cctx) {
@@ -411,7 +404,7 @@ sshsrv_on_child_stderr(socket_t fd, int revents, void *ctx) {
 
 
 /**
- *
+ * Write data from the client to the child's stdin, or to the SFTP server. Returns how much was taken.
  **/
 static int
 sshsrv_on_data_request(ssh_session ses, ssh_channel ch, void *data, uint32_t len,
@@ -456,7 +449,7 @@ sshsrv_on_data_request(ssh_session ses, ssh_channel ch, void *data, uint32_t len
 
 
 /**
- *
+ * The client will send no more data.
  **/
 static void
 sshsrv_on_eof(ssh_session ses, ssh_channel ch, void *ctx) {
@@ -472,7 +465,7 @@ sshsrv_on_eof(ssh_session ses, ssh_channel ch, void *ctx) {
 
 
 /**
- *
+ * The client wants a terminal.
  **/
 static int
 sshsrv_on_pty_request(ssh_session ses, ssh_channel ch, const char *term,
@@ -504,7 +497,7 @@ sshsrv_on_pty_request(ssh_session ses, ssh_channel ch, const char *term,
 
 
 /**
- *
+ * The client's terminal has changed its size.
  **/
 static int
 sshsrv_on_pty_resize(ssh_session ses, ssh_channel ch, int cols, int rows,
@@ -530,7 +523,7 @@ sshsrv_on_pty_resize(ssh_session ses, ssh_channel ch, int cols, int rows,
 
 
 /**
- *
+ * The client wants an interactive shell.
  **/
 static int
 sshsrv_on_shell_request(ssh_session ses, ssh_channel ch, void *ctx) {
@@ -542,7 +535,7 @@ sshsrv_on_shell_request(ssh_session ses, ssh_channel ch, void *ctx) {
 
 
 /**
- *
+ * The client wants to run a command.
  **/
 static int
 sshsrv_on_exec_request(ssh_session ses, ssh_channel ch, const char *cmd,
@@ -552,7 +545,7 @@ sshsrv_on_exec_request(ssh_session ses, ssh_channel ch, const char *cmd,
 
 
 /**
- *
+ * The client wants a subsystem, e.g. SFTP.
  **/
 static int
 sshsrv_on_subsys_request(ssh_session ses, ssh_channel ch, const char *subsys,
@@ -568,7 +561,7 @@ sshsrv_on_subsys_request(ssh_session ses, ssh_channel ch, const char *subsys,
 
 
 /**
- *
+ * Any login is accepted.
  **/
 static int
 sshsrv_on_server_pw_auth(ssh_session ses, const char *user, const char *pass,
@@ -577,9 +570,6 @@ sshsrv_on_server_pw_auth(ssh_session ses, const char *user, const char *pass,
 }
 
 
-/**
- *
- **/
 static int
 sshsrv_on_server_pk_auth(ssh_session ses, const char *user,
 			struct ssh_key_struct *pk, char sigstate, void *ctx) {
@@ -587,9 +577,6 @@ sshsrv_on_server_pk_auth(ssh_session ses, const char *user,
 }
 
 
-/**
- *
- **/
 static int
 sshsrv_on_server_no_auth(ssh_session ses, const char *user, void *ctx) {
   return SSH_AUTH_SUCCESS;
@@ -639,10 +626,8 @@ sshsrv_on_server_ch_open(ssh_session ses, void *ctx) {
 }
 
 
-
-
 /**
- *
+ * Pass what is left of the child's output to the channel, without waiting for more.
  **/
 static void
 sshsrv_drain(socket_t fd, ssh_channel ch, int is_stderr) {
@@ -724,8 +709,7 @@ sshsrv_watch_child(channel_ctx_t* cctx) {
 
 
 /**
- * Stop passing the child's output to the channel, either for all fds or
- * only for those that reached EOF.
+ * Stop passing the child's output to the channel: all of it, or only what reached EOF.
  **/
 static void
 sshsrv_unwatch_child(channel_ctx_t* cctx, int all) {
@@ -741,9 +725,7 @@ sshsrv_unwatch_child(channel_ctx_t* cctx, int all) {
 
 
 /**
- * The child has exited (res is its pid), or the channel was closed (res is
- * 0). Pass on the rest of its output and its exit status, then close the
- * channel.
+ * End the channel of a child that has exited (res is its pid), or the child of a closed channel (res is 0).
  **/
 static void
 sshsrv_end_child(channel_ctx_t* cctx, pid_t res, int status) {
@@ -765,11 +747,7 @@ sshsrv_end_child(channel_ctx_t* cctx, pid_t res, int status) {
 
   sshsrv_close_fds(cctx);
 
-  /*
-   * With its stdio now closed, give the child a moment to exit on its own
-   * (SIGHUP from the pty, SIGPIPE from the pipes), then kill it. Either
-   * way, reap it so that no zombie is left behind.
-   */
+  // give the child a moment to notice (SIGHUP or SIGPIPE), then kill it, and reap it either way
   for(int i=0; !res && i<10; i++) {
     if(!(res=waitpid(cctx->pid, &status, WNOHANG))) {
       usleep(100000);
@@ -800,8 +778,7 @@ sshsrv_end_child(channel_ctx_t* cctx, pid_t res, int status) {
 
 
 /**
- * Serve one channel for one round of the session loop. Returns non-zero
- * once the channel is finished and its context can be freed.
+ * Serve a channel for one round of the session loop. Returns non-zero once it can be freed.
  **/
 static int
 sshsrv_serve_channel(channel_ctx_t* cctx) {
@@ -834,8 +811,7 @@ sshsrv_serve_channel(channel_ctx_t* cctx) {
 
 
 /**
- * Release a channel and its context. A child that is still running is
- * ended first.
+ * Free a channel, and end its child if that is still running.
  **/
 static void
 sshsrv_free_channel(channel_ctx_t* cctx) {
@@ -884,8 +860,7 @@ sshsrv_serve_session(ssh_event evt, ssh_session ses) {
   ssh_set_auth_methods(ses, SSH_AUTH_METHOD_NONE | SSH_AUTH_METHOD_PASSWORD |
 		       SSH_AUTH_METHOD_PUBLICKEY);
 
-  // the timeout bounds how long a child that exits without closing its
-  // output (e.g. because a background job keeps it open) goes unnoticed
+  // the timeout is for children that exit while a background job keeps their output open
   while(!(ssh_get_status(ses) & SESSION_END)) {
     if(ssh_event_dopoll(evt, 1000) == SSH_ERROR) {
       break;
@@ -909,7 +884,7 @@ sshsrv_serve_session(ssh_event evt, ssh_session ses) {
 
 
 /**
- *
+ * Each session has its own thread.
  **/
 static void*
 sshsrv_on_session_thread(void* arg) {
@@ -930,9 +905,6 @@ sshsrv_on_session_thread(void* arg) {
 }
 
 
-/**
- *
- **/
 int
 sshsrv_serve(const char* bind_addr, const char* bind_port,
 	    const char* host_rsa_key) {
@@ -971,7 +943,6 @@ sshsrv_serve(const char* bind_addr, const char* bind_port,
     if(!((ses=ssh_new()))) {
       LOG_PERROR("ssh_new");
       break;
-
     }
 
     if(ssh_bind_accept(bnd, ses) == SSH_ERROR) {
