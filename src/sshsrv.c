@@ -268,6 +268,8 @@ sshsrv_spawn_pty(channel_ctx_t *cctx, const char* cmd) {
     if(close(cctx->pty.slave)) {
       LOG_PERROR("close");
     }
+    cctx->pty.master = -1;
+    cctx->pty.slave = -1;
     return SSH_ERROR;
 
   case 0:
