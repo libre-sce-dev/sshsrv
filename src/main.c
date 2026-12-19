@@ -24,9 +24,9 @@ along with this program; see the file COPYING. If not, see
 /**
  * Host configuration.
  **/
-static const char default_host_addr[] = "0.0.0.0";
-static const char default_host_port[] = "22";
-static const char default_host_rsa_key[] = \
+static const char host_addr[] = "0.0.0.0";
+static const char host_port[] = "22";
+static const char host_rsa_key[] =
   "-----BEGIN RSA PRIVATE KEY-----\n"					\
   "MIIEpAIBAAKCAQEAp960uBHJKILz1s6oLEhYnpZUAix3ktU472wb42yzULjIAXVx\n"	\
   "TKoBJd8gFmRtaB4XXR897Q0IfndPG9iPONYlcUq6Cf0RvL6ZfYo22WoYKtrpoy7B\n"	\
@@ -55,13 +55,10 @@ static const char default_host_rsa_key[] = \
   "GPcIhW3JOIZEbKCDbQgxzd0W2L3X8lqhFx9gmFUbA8DrtJRWIavaZQ==\n"		\
   "-----END RSA PRIVATE KEY-----\n";
 
-int
-main(int argc, char* argv[]) {
-  const char* host_rsa_key = default_host_rsa_key;
-  const char* host_addr = default_host_addr;
-  const char* host_port = default_host_port;
 
-  if(sys_init(argc, argv)) {
+int
+main(void) {
+  if(sys_init()) {
     return EXIT_FAILURE;
   }
 
