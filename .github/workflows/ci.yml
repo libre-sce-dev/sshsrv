@@ -25,28 +25,22 @@ jobs:
         sudo apt update
         sudo apt install llvm-21 clang-21 lld-21 pkg-config
 
-    - name: Install toolchains
+    - name: Install toolchain
       run: |
-          for sdk in ${{ matrix.console }}-homebrew ${{ matrix.console }}-payload; do
-            wget https://github.com/libre-sce-dev/pacbrew/releases/latest/download/$sdk-dev.tar.gz
-            sudo tar xf $sdk-dev.tar.gz -C /
-          done
+          wget https://github.com/libre-sce-dev/pacbrew/releases/latest/download/${{ matrix.console }}-homebrew-dev.tar.gz
+          sudo tar xf ${{ matrix.console }}-homebrew-dev.tar.gz -C /
 
     - name: Build
       run: make -f Makefile.${{ matrix.console }}
       env:
         PS4_HOMEBREW_SDK: /opt/ps4-homebrew-sdk
-        PS4_PAYLOAD_SDK: /opt/ps4-payload-sdk
         PS5_HOMEBREW_SDK: /opt/ps5-homebrew-sdk
-        PS5_PAYLOAD_SDK: /opt/ps5-payload-sdk
 
     - name: Upload artifacts
       uses: actions/upload-artifact@v4
       with:
         name: sshsrv-${{ matrix.console }}
-        path: |
-          sshsrv-${{ matrix.console }}.elf
-          sshsrv-${{ matrix.console }}.self
+        path: sshsrv-${{ matrix.console }}.self
         if-no-files-found: error
 
   release:
@@ -67,6 +61,4 @@ jobs:
         with:
           tag_name: ${{ github.ref_name }}
           prerelease: true
-          files: |
-            sshsrv-ps*.elf
-            sshsrv-ps*.self
+          files: sshsrv-ps*.self
