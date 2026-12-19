@@ -57,6 +57,7 @@ typedef struct channel_ctx {
   struct {
     socket_t master;
     socket_t slave;
+    int failed;         // the client asked for a pty, but got none
   } pty;
   struct {
     socket_t stdin;
@@ -494,6 +495,7 @@ sshsrv_on_pty_request(ssh_session ses, ssh_channel ch, const char *term,
 
   if(sys_openpty(&cctx->pty.master, &cctx->pty.slave, 0, 0, &cctx->winsize)) {
     LOG_PERROR("sys_openpty");
+    cctx->pty.failed = 1;
     return SSH_ERROR;
   }
 
@@ -532,7 +534,10 @@ sshsrv_on_pty_resize(ssh_session ses, ssh_channel ch, int cols, int rows,
  **/
 static int
 sshsrv_on_shell_request(ssh_session ses, ssh_channel ch, void *ctx) {
-  return sshsrv_spawn((channel_ctx_t*)ctx, 0);
+  channel_ctx_t* cctx = (channel_ctx_t*)ctx;
+
+  // without a pty (the PS5 has none), the shell only shows a prompt if told to
+  return sshsrv_spawn(cctx, cctx->pty.failed ? "exec sh -i" : 0);
 }
 
 
