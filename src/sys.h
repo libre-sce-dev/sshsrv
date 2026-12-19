@@ -16,15 +16,12 @@ along with this program; see the file COPYING. If not, see
 
 #pragma once
 
-#include <unistd.h>
-
 struct winsize;
 struct termios;
 
-int sys_init(int argc, char* argv[]);
+int sys_init(void);
 
 int sys_login_tty(int fd);
 
 int sys_openpty(int *master, int *slave, char *name,
 		const struct termios *termp, const struct winsize *winp);
-
