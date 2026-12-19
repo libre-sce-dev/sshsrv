@@ -86,6 +86,18 @@ typedef struct session_ctx {
 } session_ctx_t;
 
 
+/**
+ * Close the given fd, unless it is -1 already, and set it to -1.
+ **/
+static void
+sshsrv_close(int *fd) {
+  if(*fd != -1 && close(*fd)) {
+    LOG_PERROR("close");
+  }
+  *fd = -1;
+}
+
+
 
 /**
  * Set O_NONBLOCK on the given fd.
@@ -142,12 +154,22 @@ sshsrv_close_stdin(channel_ctx_t *cctx) {
   }
 
   sshsrv_watch_stdin(cctx, 0);
-  if(close(cctx->child.stdin)) {
-    LOG_PERROR("close");
-  }
-  cctx->child.stdin = -1;
+  sshsrv_close(&cctx->child.stdin);
   cctx->inheld = 0;
   cctx->inlen = 0;
+}
+
+
+/**
+ * Close all fds of a channel, none of which may be in the event but stdin.
+ **/
+static void
+sshsrv_close_fds(channel_ctx_t *cctx) {
+  sshsrv_close_stdin(cctx);
+  sshsrv_close(&cctx->child.stdout);
+  sshsrv_close(&cctx->child.stderr);
+  sshsrv_close(&cctx->pty.master);
+  sshsrv_close(&cctx->pty.slave);
 }
 
 
@@ -230,201 +252,118 @@ sshsrv_env(channel_ctx_t *cctx) {
 
 
 /**
- * Execute the given command (or an interactive shell if cmd is NULL).
- **/
-static void
-sshsrv_exec(const char* cmd, char **envp) {
-  shell_exec(cmd, envp);
-  _exit(127);
-}
-
-
-/**
- * Spawn a new process and attach to a pty, then execute the given command.
+ * Run a command (or if it is NULL, a shell) in a child, on the channel's pty if it has one, or else the given fds.
  **/
 static int
-sshsrv_spawn_pty(channel_ctx_t *cctx, const char* cmd) {
+sshsrv_fork(channel_ctx_t *cctx, const char *cmd, int in, int out, int err) {
   char **envp;
+  pid_t pid;
 
+  // before fork(), as the child of a threaded process must not allocate memory
   if(!(envp=sshsrv_env(cctx))) {
-    return SSH_ERROR;
+    return -1;
   }
 
   // don't let the child inherit (and later emit) buffered log output
   fflush(0);
 
-  cctx->pid = fork();
-  if(cctx->pid) {
-    free(envp);
-  }
-
-  switch(cctx->pid) {
-  case -1:
-    LOG_PERROR("fork");
-    cctx->pid = 0;
-    if(close(cctx->pty.master)) {
-      LOG_PERROR("close");
-    }
-    if(close(cctx->pty.slave)) {
-      LOG_PERROR("close");
-    }
-    cctx->pty.master = -1;
-    cctx->pty.slave = -1;
-    return SSH_ERROR;
-
-  case 0:
-    if(close(cctx->pty.master)) {
-      _exit(EXIT_FAILURE);
-    }
-    if(sys_login_tty(cctx->pty.slave)) {
-      _exit(EXIT_FAILURE);
-    }
-
-    sshsrv_exec(cmd, envp);
-
-  default:
-    if(close(cctx->pty.slave)) {
-      LOG_PERROR("close");
-      if(close(cctx->pty.master)) {
-	LOG_PERROR("close");
+  if(!(pid=fork())) {
+    if(cctx->pty.slave != -1) {
+      if(sys_login_tty(cctx->pty.slave)) {
+	_exit(EXIT_FAILURE);
       }
-      return SSH_ERROR;
-    }
-
-    if((cctx->child.stdin=dup(cctx->pty.master)) < 0) {
-      LOG_PERROR("dup");
-      if(close(cctx->pty.master)) {
-	LOG_PERROR("close");
-      }
-      return SSH_ERROR;
-    }
-
-    cctx->child.stdout = cctx->pty.master;
-    sshsrv_set_nonblock(cctx->child.stdin);
-  }
-
-  return SSH_OK;
-}
-
-
-/**
- * Spawn a new process without attaching to a pty, then execute the given command.
- **/
-static int
-sshsrv_spawn_nopty(channel_ctx_t *cctx, const char* cmd) {
-  int in[2] = {-1, -1};
-  int out[2] = {-1, -1};
-  int err[2] = {-1, -1};
-  char **envp = 0;
-  pid_t pid = -1;
-
-  if(!(envp=sshsrv_env(cctx))) {
-    return SSH_ERROR;
-  }
-
-  // don't let the child inherit (and later emit) buffered log output
-  fflush(0);
-
-  if(pipe(in)) {
-    LOG_PERROR("pipe");
-
-  } else if(pipe(out)) {
-    LOG_PERROR("pipe");
-
-  } else if(pipe(err)) {
-    LOG_PERROR("pipe");
-
-  } else if((pid=fork()) < 0) {
-    LOG_PERROR("fork");
-
-  } else if(!pid) {
-    if(close(in[1])) {
-      _exit(EXIT_FAILURE);
-    }
-    if(close(out[0])) {
-      _exit(EXIT_FAILURE);
-    }
-    if(close(err[0])) {
+    } else if(dup2(in, STDIN_FILENO) < 0 || dup2(out, STDOUT_FILENO) < 0 ||
+	      dup2(err, STDERR_FILENO) < 0) {
       _exit(EXIT_FAILURE);
     }
 
-    if(dup2(in[0], STDIN_FILENO) < 0) {
-      _exit(EXIT_FAILURE);
-    }
-    if(dup2(out[1], STDOUT_FILENO) < 0) {
-      _exit(EXIT_FAILURE);
-    }
-    if(dup2(err[1], STDERR_FILENO) < 0) {
-      _exit(EXIT_FAILURE);
-    }
-
-    if(close(in[0])) {
-      _exit(EXIT_FAILURE);
-    }
-    if(close(out[1])) {
-      _exit(EXIT_FAILURE);
-    }
-    if(close(err[1])) {
-      _exit(EXIT_FAILURE);
-    }
-
-    sshsrv_exec(cmd, envp);
-
-  } else if(pid > 0) {
-    free(envp);
-    if(close(in[0])) {
-      LOG_PERROR("close");
-    }
-    if(close(out[1])) {
-      LOG_PERROR("close");
-    }
-    if(close(err[1])) {
-      LOG_PERROR("close");
-    }
-
-    cctx->pid = pid;
-    cctx->child.stdin = in[1];
-    cctx->child.stdout = out[0];
-    cctx->child.stderr = err[0];
-    sshsrv_set_nonblock(cctx->child.stdin);
-
-    return SSH_OK;
+    // closes all other fds
+    shell_exec(cmd, envp);
+    _exit(127);
   }
 
   free(envp);
+  if(pid < 0) {
+    LOG_PERROR("fork");
+    return -1;
+  }
+  cctx->pid = pid;
 
-  if(in[0] != -1) {
-    if(close(in[0])) {
-      LOG_PERROR("close");
-    }
-  }
-  if(in[1] != -1) {
-    if(close(in[1])) {
-      LOG_PERROR("close");
-    }
-  }
-  if(out[0] != -1) {
-    if(close(out[0])) {
-      LOG_PERROR("close");
-    }
-  }
-  if(out[1] != -1) {
-    if(close(out[1])) {
-      LOG_PERROR("close");
-    }
-  }
-  if(err[0] != -1) {
-    if(close(err[0])) {
-      LOG_PERROR("close");
-    }
-  }
-  if(err[1] != -1) {
-    if(close(err[1])) {
-      LOG_PERROR("close");
-    }
+  return 0;
+}
+
+
+/**
+ * Run a command on the channel's pty.
+ **/
+static int
+sshsrv_spawn_pty(channel_ctx_t *cctx, const char *cmd) {
+  if((cctx->child.stdin=dup(cctx->pty.master)) < 0 ||
+     (cctx->child.stdout=dup(cctx->pty.master)) < 0) {
+    LOG_PERROR("dup");
+    return -1;
   }
 
-  return SSH_ERROR;
+  if(sshsrv_fork(cctx, cmd, -1, -1, -1)) {
+    return -1;
+  }
+  sshsrv_close(&cctx->pty.slave);
+
+  return 0;
+}
+
+
+/**
+ * Run a command on pipes.
+ **/
+static int
+sshsrv_spawn_nopty(channel_ctx_t *cctx, const char *cmd) {
+  int in[2] = {-1, -1};
+  int out[2] = {-1, -1};
+  int err[2] = {-1, -1};
+  int ret = -1;
+
+  if(pipe(in) || pipe(out) || pipe(err)) {
+    LOG_PERROR("pipe");
+  } else {
+    ret = sshsrv_fork(cctx, cmd, in[0], out[1], err[1]);
+  }
+
+  sshsrv_close(&in[0]);
+  sshsrv_close(&out[1]);
+  sshsrv_close(&err[1]);
+  cctx->child.stdin = in[1];
+  cctx->child.stdout = out[0];
+  cctx->child.stderr = err[0];
+
+  return ret;
+}
+
+
+/**
+ * Run a command (or if it is NULL, a shell) for a channel, which can have only one.
+ **/
+static int
+sshsrv_spawn(channel_ctx_t *cctx, const char *cmd) {
+  int err;
+
+  if(cctx->pid > 0) {
+    return SSH_ERROR;
+  }
+
+  if(cctx->pty.master != -1) {
+    err = sshsrv_spawn_pty(cctx, cmd);
+  } else {
+    err = sshsrv_spawn_nopty(cctx, cmd);
+  }
+
+  if(err) {
+    sshsrv_close_fds(cctx);
+    return SSH_ERROR;
+  }
+  sshsrv_set_nonblock(cctx->child.stdin);
+
+  return SSH_OK;
 }
 
 
@@ -590,17 +529,7 @@ sshsrv_on_pty_resize(ssh_session ses, ssh_channel ch, int cols, int rows,
  **/
 static int
 sshsrv_on_shell_request(ssh_session ses, ssh_channel ch, void *ctx) {
-  channel_ctx_t* cctx = (channel_ctx_t*)ctx;
-
-  if(cctx->pid > 0) {
-    return SSH_ERROR;
-  }
-
-  if(cctx->pty.master != -1 && cctx->pty.slave != -1) {
-    return sshsrv_spawn_pty(cctx, 0);
-  }
-
-  return sshsrv_spawn_nopty(cctx, 0);
+  return sshsrv_spawn((channel_ctx_t*)ctx, 0);
 }
 
 
@@ -610,17 +539,7 @@ sshsrv_on_shell_request(ssh_session ses, ssh_channel ch, void *ctx) {
 static int
 sshsrv_on_exec_request(ssh_session ses, ssh_channel ch, const char *cmd,
 		      void *ctx) {
-  channel_ctx_t* cctx = (channel_ctx_t*)ctx;
-
-  if(cctx->pid > 0) {
-    return SSH_ERROR;
-  }
-
-  if(cctx->pty.master != -1 && cctx->pty.slave != -1) {
-    return sshsrv_spawn_pty(cctx, cmd);
-  }
-
-  return sshsrv_spawn_nopty(cctx, cmd);
+  return sshsrv_spawn((channel_ctx_t*)ctx, cmd);
 }
 
 
@@ -839,19 +758,7 @@ sshsrv_end_child(channel_ctx_t* cctx, pid_t res, int status) {
     }
   }
 
-  sshsrv_close_stdin(cctx);
-  if(cctx->child.stdout != -1) {
-    if(close(cctx->child.stdout)) {
-      LOG_PERROR("close");
-    }
-    cctx->child.stdout = -1;
-  }
-  if(cctx->child.stderr != -1) {
-    if(close(cctx->child.stderr)) {
-      LOG_PERROR("close");
-    }
-    cctx->child.stderr = -1;
-  }
+  sshsrv_close_fds(cctx);
 
   /*
    * With its stdio now closed, give the child a moment to exit on its own
@@ -932,14 +839,7 @@ sshsrv_free_channel(channel_ctx_t* cctx) {
   }
 
   // a pty that was requested, but never used by a child
-  if(cctx->pid <= 0) {
-    if(cctx->pty.master != -1 && close(cctx->pty.master)) {
-      LOG_PERROR("close");
-    }
-    if(cctx->pty.slave != -1 && close(cctx->pty.slave)) {
-      LOG_PERROR("close");
-    }
-  }
+  sshsrv_close_fds(cctx);
 
   if(cctx->sftp) {
     sftp_server_free(cctx->sftp);
