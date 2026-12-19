@@ -515,6 +515,10 @@ sshsrv_on_pty_resize(ssh_session ses, ssh_channel ch, int cols, int rows,
   cctx->winsize.ws_xpixel = px;
   cctx->winsize.ws_ypixel = py;
 
+  if(cctx->pty.master == -1) {
+    return SSH_ERROR;
+  }
+
   if(ioctl(cctx->pty.master, TIOCSWINSZ, &cctx->winsize)) {
     LOG_PERROR("ioctl");
     return SSH_ERROR;
