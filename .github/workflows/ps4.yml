@@ -18,7 +18,7 @@ jobs:
     - name: Install prerequisites
       run: |
         sudo apt update
-        sudo apt install llvm-20 clang-20 lld-20 pkg-config
+        sudo apt install llvm-21 clang-21 lld-21 pkg-config
 
     - name: Install toolchain
       run: |
