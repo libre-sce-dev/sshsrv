@@ -84,14 +84,40 @@ shell_mkdir(const char *path) {
 }
 
 
-int
-shell_init(const char *path) {
+/**
+ * Write busybox to the given fd, and make it executable.
+ **/
+static int
+shell_install(int fd) {
   const unsigned char *p = busybox;
   size_t len = busybox_size;
+  ssize_t r;
+
+  while(len > 0) {
+    if((r=write(fd, p, len)) < 0) {
+      if(errno == EINTR) {
+	continue;
+      }
+      LOG_PERROR("write");
+      return -1;
+    }
+    p += r;
+    len -= r;
+  }
+
+  if(fchmod(fd, 0755)) {
+    LOG_PERROR("fchmod");
+  }
+
+  return 0;
+}
+
+
+int
+shell_init(const char *path) {
   size_t n = strlen(path);
   int temp = 0;
   long maxfd;
-  ssize_t r;
   int fd;
 
   shell_banner_init();
@@ -121,23 +147,11 @@ shell_init(const char *path) {
     return -1;
   }
 
-  while(len > 0) {
-    if((r=write(fd, p, len)) < 0) {
-      if(errno == EINTR) {
-	continue;
-      }
-      LOG_PERROR("write");
-      close(fd);
-      unlink(shell_path);
-      shell_path[0] = 0;
-      return -1;
-    }
-    p += r;
-    len -= r;
-  }
-
-  if(fchmod(fd, 0755)) {
-    LOG_PERROR("fchmod");
+  if(shell_install(fd)) {
+    close(fd);
+    unlink(shell_path);
+    shell_path[0] = 0;
+    return -1;
   }
 
   /* executing a file that is open for writing fails with ETXTBSY,
