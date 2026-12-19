@@ -20,8 +20,5 @@ along with this program; see the file COPYING. If not, see
 int shell_init(const char *path);
 int shell_exec(const char *cmd, char **envp);
 
-/**
- * "SHELL=<path>" for the environment of a child, or NULL when the shell
- * has no path (it was written to a temporary file that is gone).
- **/
+/* "SHELL=<path>" for the environment of a child, or NULL if the shell has no path */
 const char *shell_env(void);
