@@ -31,12 +31,13 @@ along with this program; see the file COPYING. If not, see
 #include <libssh/sftpserver.h>
 
 #include "log.h"
+#include "sftp_wfile.h"
 #include "sshsrv.h"
 #include "shell.h"
 #include "sys.h"
 
 
-#define BUF_SIZE 0x1000
+#define BUF_SIZE 0x8000
 #define DRAIN_MAX 0x1000000
 #define SESSION_END (SSH_CLOSED | SSH_CLOSED_ERROR)
 
@@ -68,6 +69,7 @@ typedef struct channel_ctx {
   char term[64];
   char envterm[70];
   sftp_session sftp;
+  sftp_wfile_t *wfiles; // files being uploaded with SFTP
   ssh_event evt;
   int eof;              // the client will send no more data
   int inheld;           // libssh holds data that the child has yet to read
@@ -413,8 +415,8 @@ sshsrv_on_data_request(ssh_session ses, ssh_channel ch, void *data, uint32_t len
   int n;
 
   if(cctx->sftp) {
-    return sftp_channel_default_data_callback(ses, ch, data, len, is_stderr,
-					      &cctx->sftp);
+    return sftp_wfile_on_data(&cctx->sftp, &cctx->wfiles, ch, data, len,
+			      is_stderr);
   }
 
   if(!len || cctx->pid < 1 || kill(cctx->pid, 0) < 0) {
@@ -785,6 +787,8 @@ sshsrv_serve_channel(channel_ctx_t* cctx) {
   int status = 0;
   pid_t res;
 
+  sftp_wfile_flush_idle(cctx->wfiles);
+
   if(cctx->sftp && cctx->eof && ssh_channel_is_open(cctx->ch)) {
     ssh_channel_request_send_exit_status(cctx->ch, 0);
     ssh_channel_send_eof(cctx->ch);
@@ -822,6 +826,7 @@ sshsrv_free_channel(channel_ctx_t* cctx) {
   // a pty that was requested, but never used by a child
   sshsrv_close_fds(cctx);
 
+  sftp_wfile_close_all(&cctx->wfiles);
   if(cctx->sftp) {
     sftp_server_free(cctx->sftp);
   }
@@ -938,6 +943,7 @@ sshsrv_serve(const char* bind_addr, const char* bind_port,
     ssh_finalize();
     return -1;
   }
+  sys_tune_listener(ssh_bind_get_fd(bnd));
 
   while(1) {
     if(!((ses=ssh_new()))) {

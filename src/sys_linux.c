@@ -21,6 +21,14 @@ along with this program; see the file COPYING. If not, see
 #include "sys.h"
 
 
+/**
+ * Linux sizes socket buffers on its own, unless told a size.
+ **/
+void
+sys_tune_listener(int fd) {
+}
+
+
 int
 sys_login_tty(int fd) {
   return login_tty(fd);

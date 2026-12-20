@@ -22,7 +22,7 @@ BUSYBOX_PATH := /tmp/busybox.XXXXXX
 BUSYBOX_DIR  := build/linux
 VERSION_TAG := $(shell git describe --abbrev=10 --dirty --always --tags)
 
-SRCS := src/main.c src/sshsrv.c src/shell.c src/sys_linux.c
+SRCS := src/main.c src/sshsrv.c src/sftp_wfile.c src/shell.c src/sys_linux.c
 
 CFLAGS := -Wall $(shell $(PKG_CONFIG) --cflags libssh) \
           -DBUSYBOX_PATH='"$(BUSYBOX_PATH)"' \

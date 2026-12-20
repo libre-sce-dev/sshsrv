@@ -31,7 +31,7 @@ VERSION_TAG := $(shell git describe --abbrev=10 --dirty --always --tags)
 BUSYBOX_PATH := /user/temp/sshsrv/sh
 BUSYBOX_DIR  := build/ps4
 
-SRCS := src/main.c src/sshsrv.c src/shell.c src/sys_sce.c
+SRCS := src/main.c src/sshsrv.c src/sftp_wfile.c src/shell.c src/sys_sce.c
 
 CFLAGS := -Wall $(shell $(PKG_CONFIG) --cflags libssh) \
           -DBUSYBOX_PATH='"$(BUSYBOX_PATH)"' \
