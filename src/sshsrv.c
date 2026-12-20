@@ -820,6 +820,17 @@ sshsrv_serve_channel(channel_ctx_t* cctx) {
 
 
 /**
+ * Check if a channel's child has closed its output, so it is about to exit.
+ **/
+static int
+sshsrv_is_exiting(channel_ctx_t* cctx) {
+  return cctx->pid > 0 && !cctx->done &&
+    (cctx->child.stdout == -1 || cctx->outeof) &&
+    (cctx->child.stderr == -1 || cctx->erreof);
+}
+
+
+/**
  * Free a channel, and end its child if that is still running.
  **/
 static void
@@ -850,6 +861,7 @@ sshsrv_serve_session(ssh_event evt, ssh_session ses) {
   session_ctx_t sctx = {0};
   channel_ctx_t **pp;
   channel_ctx_t *cctx;
+  int timeout = 1000;
 
   sctx.evt = evt;
 
@@ -872,15 +884,20 @@ sshsrv_serve_session(ssh_event evt, ssh_session ses) {
 
   // the timeout is for children that exit while a background job keeps their output open
   while(!(ssh_get_status(ses) & SESSION_END)) {
-    if(ssh_event_dopoll(evt, 1000) == SSH_ERROR) {
+    if(ssh_event_dopoll(evt, timeout) == SSH_ERROR) {
       break;
     }
 
+    // nothing wakes the loop when a child exits, so look again soon if one is about to
+    timeout = 1000;
     for(pp=&sctx.channels; (cctx=*pp);) {
       if(sshsrv_serve_channel(cctx)) {
 	*pp = cctx->next;
 	sshsrv_free_channel(cctx);
       } else {
+	if(sshsrv_is_exiting(cctx)) {
+	  timeout = 10;
+	}
 	pp = &cctx->next;
       }
     }
