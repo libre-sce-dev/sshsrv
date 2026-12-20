@@ -23,6 +23,7 @@ along with this program; see the file COPYING. If not, see
 #include <termios.h>
 
 #include <sys/ioctl.h>
+#include <sys/socket.h>
 #include <sys/wait.h>
 
 #include <libssh/callbacks.h>
@@ -40,6 +41,10 @@ along with this program; see the file COPYING. If not, see
 #define BUF_SIZE 0x8000
 #define DRAIN_MAX 0x1000000
 #define SESSION_END (SSH_CLOSED | SSH_CLOSED_ERROR)
+
+/* Size of the socket buffers. The kernels of the consoles grow them to
+   128 KiB at most, which limits the speed of a connection. */
+#define SOCKBUF_SIZE 0x100000
 
 
 /**
@@ -910,6 +915,21 @@ sshsrv_on_session_thread(void* arg) {
 }
 
 
+/**
+ * Set the sizes of the socket buffers of the listening socket, which accepted
+ * sockets inherit.
+ **/
+static void
+sshsrv_tune_listener(int fd) {
+  int size = SOCKBUF_SIZE;
+
+  if(setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &size, sizeof(size)) ||
+     setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &size, sizeof(size))) {
+    LOG_PERROR("setsockopt");
+  }
+}
+
+
 int
 sshsrv_serve(const char* bind_addr, const char* bind_port,
 	    const char* host_rsa_key) {
@@ -943,7 +963,7 @@ sshsrv_serve(const char* bind_addr, const char* bind_port,
     ssh_finalize();
     return -1;
   }
-  sys_tune_listener(ssh_bind_get_fd(bnd));
+  sshsrv_tune_listener(ssh_bind_get_fd(bnd));
 
   while(1) {
     if(!((ses=ssh_new()))) {

@@ -21,11 +21,6 @@ struct termios;
 
 int sys_init(void);
 
-/**
- * Prepare a listening socket for fast transfers.
- **/
-void sys_tune_listener(int fd);
-
 int sys_login_tty(int fd);
 
 int sys_openpty(int *master, int *slave, char *name,

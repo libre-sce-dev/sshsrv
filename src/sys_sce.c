@@ -24,7 +24,6 @@ along with this program; see the file COPYING. If not, see
 
 #include <libutil.h>
 
-#include <sys/socket.h>
 #include <sys/sysctl.h>
 #include <sys/syscall.h>
 
@@ -40,8 +39,6 @@ along with this program; see the file COPYING. If not, see
 
 #define THREAD_NAME "sshsrv.elf"
 
-#define SOCKBUF_SIZE 0x100000
-
 
 typedef struct notify_request {
   char useless1[45];
@@ -50,21 +47,6 @@ typedef struct notify_request {
 
 
 int sceKernelSendNotificationRequest(int, notify_request_t*, size_t, int);
-
-
-/**
- * The kernel grows socket buffers to 128 KiB at most, which limits the speed of
- * a connection. Larger ones are inherited by the sockets that get accepted.
- **/
-void
-sys_tune_listener(int fd) {
-  int size = SOCKBUF_SIZE;
-
-  if(setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &size, sizeof(size)) ||
-     setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &size, sizeof(size))) {
-    LOG_PERROR("setsockopt");
-  }
-}
 
 
 int
