@@ -41,9 +41,6 @@ along with this program; see the file COPYING. If not, see
 #define BUF_SIZE 0x8000
 #define DRAIN_MAX 0x1000000
 #define SESSION_END (SSH_CLOSED | SSH_CLOSED_ERROR)
-
-/* Size of the socket buffers. The kernels of the consoles grow them to
-   128 KiB at most, which limits the speed of a connection. */
 #define SOCKBUF_SIZE 0x100000
 
 
