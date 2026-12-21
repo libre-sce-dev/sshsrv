@@ -30,20 +30,33 @@ along with this program; see the file COPYING. If not, see
 #include "sftp_wfile.h"
 
 
-/* The consoles take about 1 ms per write(), regardless of its size, and SFTP
-   clients send 32 KiB at a time. Merging writes makes uploads much faster. */
+/**
+ * Merging writes makes uploads much faster.
+ **/
 #define WBUF_SIZE 0x100000
 
-/* Seconds without new writes, after which held data is written out */
+
+/**
+ * Seconds without new writes, after which held data is written out
+ **/
 #define IDLE_MAX 1
 
-/* Room that a reply needs in the channel window, so that sending it can't block */
+
+/**
+ * Room that a reply needs in the channel window, so that sending it can't block
+ **/
 #define REPLY_MAX 8192
 
-/* Same limit as in libssh */
+
+/**
+ * Same limit as in libssh
+ **/
 #define PACKET_MAX 0x10000000
 
 
+/**
+ *
+ **/
 struct sftp_wfile {
   struct sftp_wfile *next;
   uint32_t handle; // as sent to the client
@@ -66,6 +79,9 @@ typedef struct reader {
 } reader_t;
 
 
+/**
+ *
+ **/
 static const uint8_t*
 read_bytes(reader_t *r, size_t n) {
   const uint8_t *p = r->p;
@@ -81,6 +97,9 @@ read_bytes(reader_t *r, size_t n) {
 }
 
 
+/**
+ *
+ **/
 static uint32_t
 read_u32(reader_t *r) {
   const uint8_t *p = read_bytes(r, 4);
@@ -89,6 +108,9 @@ read_u32(reader_t *r) {
 }
 
 
+/**
+ *
+ **/
 static uint64_t
 read_u64(reader_t *r) {
   uint64_t hi = read_u32(r);
@@ -97,6 +119,9 @@ read_u64(reader_t *r) {
 }
 
 
+/**
+ *
+ **/
 static const uint8_t*
 read_string(reader_t *r, uint32_t *len) {
   *len = read_u32(r);
@@ -105,6 +130,9 @@ read_string(reader_t *r, uint32_t *len) {
 }
 
 
+/**
+ *
+ **/
 static void
 read_attr(reader_t *r, struct sftp_attributes_struct *attr) {
   memset(attr, 0, sizeof(*attr));
@@ -127,6 +155,9 @@ read_attr(reader_t *r, struct sftp_attributes_struct *attr) {
 }
 
 
+/**
+ *
+ **/
 static time_t
 now(void) {
   struct timespec ts = {0};
@@ -334,6 +365,9 @@ on_open(sftp_client_message msg, sftp_wfile_t **files, reader_t r) {
 }
 
 
+/**
+ *
+ **/
 static int
 on_write(sftp_client_message msg, sftp_wfile_t *f, reader_t r) {
   const uint8_t *data;
@@ -354,6 +388,9 @@ on_write(sftp_client_message msg, sftp_wfile_t *f, reader_t r) {
 }
 
 
+/**
+ *
+ **/
 static int
 on_fstat(sftp_client_message msg, sftp_wfile_t *f) {
   struct sftp_attributes_struct attr = {0};
@@ -376,6 +413,9 @@ on_fstat(sftp_client_message msg, sftp_wfile_t *f) {
 }
 
 
+/**
+ *
+ **/
 static int
 on_fsetstat(sftp_client_message msg, sftp_wfile_t *f, reader_t r) {
   struct sftp_attributes_struct attr;
@@ -405,6 +445,9 @@ on_fsetstat(sftp_client_message msg, sftp_wfile_t *f, reader_t r) {
 }
 
 
+/**
+ *
+ **/
 static int
 on_close(sftp_client_message msg, sftp_wfile_t **files, sftp_wfile_t *f) {
   while(*files != f) {
