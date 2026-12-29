@@ -27,14 +27,13 @@ jobs:
 
     - name: Install toolchain
       run: |
-          wget https://github.com/libre-sce-dev/pacbrew/releases/latest/download/${{ matrix.console }}-homebrew-dev.tar.gz
-          sudo tar xf ${{ matrix.console }}-homebrew-dev.tar.gz -C /
+          wget https://github.com/libre-sce-dev/pacbrew/releases/latest/download/${{ matrix.console }}-dev.tar.gz
+          sudo tar xf ${{ matrix.console }}-dev.tar.gz -C /
 
     - name: Build
       run: make -f Makefile.${{ matrix.console }}
       env:
-        PS4_HOMEBREW_SDK: /opt/ps4-homebrew-sdk
-        PS5_HOMEBREW_SDK: /opt/ps5-homebrew-sdk
+        LIBRE_SCE_SDK: /opt/libre-sce-sdk
 
     - name: Upload artifacts
       uses: actions/upload-artifact@v4
