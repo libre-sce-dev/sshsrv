@@ -1,5 +1,5 @@
 diff --git a/archival/tar.c b/archival/tar.c
-index d6ca6c1e0..ac0b21d7d 100644
+index d6ca6c1e0..1ba735f76 100644
 --- a/archival/tar.c
 +++ b/archival/tar.c
 @@ -618,6 +618,15 @@ static void NOINLINE vfork_compressor(int tar_fd, const char *gzip)
@@ -8,7 +8,7 @@ index d6ca6c1e0..ac0b21d7d 100644
  		// program, not applet.
 +#if ENABLE_FEATURE_PREFER_APPLETS
 +		/* gzip and bzip2 applets can compress, so they are fine
-+		 * (on the PS4, no PATH has them) */
++		 * (on the consoles, no PATH has them) */
 +		if ((ENABLE_GZIP && strcmp(gzip, "gzip") == 0)
 +		 || (ENABLE_BZIP2 && strcmp(gzip, "bzip2") == 0)
 +		) {
@@ -19,33 +19,33 @@ index d6ca6c1e0..ac0b21d7d 100644
  
  		vfork_exec_errno = errno;
 diff --git a/include/libbb.h b/include/libbb.h
-index 01cdb1bdc..c159a5391 100644
+index 01cdb1bdc..a64487e08 100644
 --- a/include/libbb.h
 +++ b/include/libbb.h
-@@ -1382,10 +1382,10 @@ uint32_t getopt32long(char **argv, const char *optstring, const char *longopts,
-  * By ~2008, OpenBSD 3.4 was changed to survive glibc-like optind = 0
-  * (to interpret it as if optreset was set).
-  */
--#if 1 /*def __GLIBC__*/
-+#if !defined(__FreeBSD__) /*def __GLIBC__*/
- #define GETOPT_RESET() (optind = 0)
+@@ -1387,6 +1387,12 @@ uint32_t getopt32long(char **argv, const char *optstring, const char *longopts,
  #else /* BSD style */
--#define GETOPT_RESET() (optind = 1)
-+#define GETOPT_RESET() (optreset = 1, optind = 1)
+ #define GETOPT_RESET() (optind = 1)
  #endif
++#if defined(__FreeBSD__)
++/* Unlike getopt_long(), getopt() of FreeBSD does not support optind = 0,
++ * nor optional arguments ("n::") */
++#include <getopt.h>
++#define getopt(argc, argv, opts) getopt_long(argc, argv, opts, NULL, NULL)
++#endif
  
  
+ /* Having next pointer as a first member allows easy creation
 diff --git a/shell/ash.c b/shell/ash.c
-index bbd730770..43bb812b1 100644
+index bbd730770..02b63c3cf 100644
 --- a/shell/ash.c
 +++ b/shell/ash.c
 @@ -3753,6 +3753,15 @@ setsignal(int signo)
  
  	if (signo == SIGCHLD)
  		new_act = S_CATCH;
-+#if defined(__SCE__)
-+	/* On the PS4, and maybe the PS5, delivering a signal to a handler in a process that was
-+	 * forked but has not called execve() may crash it in the kernel.
++#if defined(__PROSPERO__)
++	/* On the PS5, delivering a signal to a handler in a process that was
++	 * forked but has not called execve() may crash it, due to a bug in the kernel.
 +	 * So subshells only catch SIGCHLD if they have a trap for it, and
 +	 * waitproc() then waits without sigsuspend().
 +	 */
@@ -59,7 +59,7 @@ index bbd730770..43bb812b1 100644
  		flags |= WUNTRACED;
  #endif
  
-+#if defined(__SCE__)
++#if defined(__PROSPERO__)
 +	if (block == DOWAIT_BLOCK_OR_SIG && sigmode[SIGCHLD - 1] != S_CATCH) {
 +		/* No SIGCHLD handler (see setsignal()): block in waitpid().
 +		 * A caught signal interrupts it and sets pending_sig. */
@@ -81,7 +81,7 @@ index bbd730770..43bb812b1 100644
  	if (jp && jp->state != JOBRUNNING)
  		block = DOWAIT_NONBLOCK;
  
-+#if defined(__SCE__)
++#if defined(__PROSPERO__)
 +	/* without a SIGCHLD handler (see setsignal()), always look */
 +	if (sigmode[SIGCHLD - 1] != S_CATCH)
 +		gotchld = 1;
@@ -93,7 +93,7 @@ index bbd730770..43bb812b1 100644
  		/* Fall through into clearing traps */
  	}
  	clear_traps();
-+#if defined(__SCE__)
++#if defined(__PROSPERO__)
 +	setsignal(SIGCHLD); /* not caught in subshells, see setsignal() */
 +#endif
  #if JOBS

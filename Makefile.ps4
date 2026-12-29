@@ -17,10 +17,10 @@
 PS4_HOST ?= ps4
 PS4_PORT ?= 9021
 
-ifdef PS4_HOMEBREW_SDK
-    include $(PS4_HOMEBREW_SDK)/toolchain/orbis.mk
+ifdef LIBRE_SCE_SDK
+    include $(LIBRE_SCE_SDK)/toolchain/orbis.mk
 else
-    $(error PS4_HOMEBREW_SDK is undefined)
+    $(error LIBRE_SCE_SDK is undefined)
 endif
 
 VERSION_TAG := $(shell git describe --abbrev=10 --dirty --always --tags)
@@ -33,7 +33,7 @@ BUSYBOX_DIR  := build/ps4
 
 SRCS := src/main.c src/sshsrv.c src/sftp_wfile.c src/shell.c src/sys_sce.c
 
-CFLAGS := -Wall $(shell $(PKG_CONFIG) --cflags libssh) \
+CFLAGS := -Wall -static $(shell $(PKG_CONFIG) --cflags libssh) \
           -DBUSYBOX_PATH='"$(BUSYBOX_PATH)"' \
           -DBUSYBOX_BIN='"$(BUSYBOX_DIR)/busybox.self"' \
           -DWITH_SERVER -DVERSION_TAG=\"$(VERSION_TAG)\"
@@ -51,6 +51,7 @@ sshsrv-ps4.self: build/ps4/sshsrv.elf
 $(BUSYBOX_DIR)/.config: busybox.config Makefile.ps4
 	mkdir -p $(BUSYBOX_DIR)
 	sed -e 's|^CONFIG_BUSYBOX_EXEC_PATH=.*|CONFIG_BUSYBOX_EXEC_PATH="$(BUSYBOX_PATH)"|' \
+	    -e 's|^# CONFIG_STATIC is not set|CONFIG_STATIC=y|' \
 	    -e 's|^CONFIG_EXTRA_CFLAGS=.*|CONFIG_EXTRA_CFLAGS="-DBB_GLOBAL_CONST="|' $< > $@
 
 # PS4 fixes for busybox are applied to the submodule unless already

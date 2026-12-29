@@ -14,6 +14,7 @@ You should have received a copy of the GNU General Public License
 along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.  */
 
+#include <fcntl.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -46,9 +47,6 @@ typedef struct notify_request {
 } notify_request_t;
 
 
-int sceKernelSendNotificationRequest(int, notify_request_t*, size_t, int);
-
-
 int
 sys_login_tty(int fd) {
   return login_tty(fd);
@@ -70,13 +68,21 @@ static void
 notify(const char *fmt, ...) {
   notify_request_t req;
   va_list args;
+  int fd;
 
   bzero(&req, sizeof req);
   va_start(args, fmt);
   vsnprintf(req.message, sizeof req.message, fmt, args);
   va_end(args);
 
-  sceKernelSendNotificationRequest(0, &req, sizeof req, 0);
+  if((fd=open("/dev/notification0", O_WRONLY)) < 0) {
+    LOG_PERROR("open");
+  } else {
+    if(write(fd, &req, sizeof req) < 0) {
+      LOG_PERROR("write");
+    }
+    close(fd);
+  }
   LOG_PUTS(req.message);
 }
 
