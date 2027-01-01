@@ -15,7 +15,7 @@ A prebuilt `sshsrv-ps4.self` and `sshsrv-ps5.self` are attached to each
 
 ## Building
 You'll need the homebrew SDK of [LibreSCE](https://github.com/libre-sce-dev/sdk)
-with the libraries from [pacbrew](https://github.com/libre-sce-dev/pacbrew).
+with the libraries from [packages-sdk](https://github.com/LibreSCE/packages-sdk#installing).
 For the PS4:
 ```sh
 git clone --recurse-submodules https://github.com/libre-sce-dev/sshsrv.git

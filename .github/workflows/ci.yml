@@ -7,7 +7,7 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     strategy:
       fail-fast: false
       matrix:
@@ -27,8 +27,12 @@ jobs:
 
     - name: Install toolchain
       run: |
-          wget https://github.com/libre-sce-dev/pacbrew/releases/latest/download/${{ matrix.console }}-dev.tar.gz
-          sudo tar xf ${{ matrix.console }}-dev.tar.gz -C /
+          sudo apt-get update
+          sudo apt-get install -y pacman-package-manager
+          printf '%s\n' '' '[libresce-sdk]' 'SigLevel = Optional TrustAll' \
+            'Server = https://github.com/LibreSCE/packages-sdk/releases/download/stable' |
+            sudo tee -a /etc/pacman.conf
+          sudo pacman -Sy --noconfirm libre-sce-sdk ${{ matrix.console }}-libssh
 
     - name: Build
       run: make -f Makefile.${{ matrix.console }}
